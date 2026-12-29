@@ -158,6 +158,7 @@ flowchart TD
 | `systemd/` | System and user service definitions |
 | `desktop/` | Application launcher entries |
 | `tests/` | Python unit tests and JavaScript simulation tests |
+| `get.sh` | One-line installer that downloads and verifies the release package |
 | `docs/images/` | Banner and screenshots rendered with sample content |
 
 ## Compatibility
@@ -181,6 +182,63 @@ Requirements:
 
 ## Install
 
+### One-line install (recommended)
+
+Open a terminal on the Linux computer and run this as your normal desktop user, not with `sudo`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/markhosny/linux-pen-helper/main/get.sh | bash
+```
+
+If curl is not installed, use wget instead:
+
+```bash
+wget -qO- https://raw.githubusercontent.com/markhosny/linux-pen-helper/main/get.sh | bash
+```
+
+The script checks that the computer runs Linux with GNOME 46 on Wayland and uses apt, then downloads the [version 1.0.1 release package](https://github.com/markhosny/linux-pen-helper/releases/tag/v1.0.1) using curl (or wget, if needed). It checks the package's SHA-256 checksum (a fingerprint of the file) against the value stored in the script, extracts it to `~/.local/share/linux-pen-helper/linux-pen-helper-1.0.1/`, and runs the installer from there. The installer asks for administrator approval.
+
+If the check stops the script but you are sure the computer is supported, you can skip that check:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/markhosny/linux-pen-helper/main/get.sh | bash -s -- --force
+```
+
+Or, with wget:
+
+```bash
+wget -qO- https://raw.githubusercontent.com/markhosny/linux-pen-helper/main/get.sh | bash -s -- --force
+```
+
+### Manual download
+
+Download the release package and its checksum file with curl:
+
+```bash
+curl -fLO https://github.com/markhosny/linux-pen-helper/releases/download/v1.0.1/linux-pen-helper-1.0.1.tar.gz
+curl -fLO https://github.com/markhosny/linux-pen-helper/releases/download/v1.0.1/linux-pen-helper-1.0.1.tar.gz.sha256
+```
+
+Or download both files with wget:
+
+```bash
+wget https://github.com/markhosny/linux-pen-helper/releases/download/v1.0.1/linux-pen-helper-1.0.1.tar.gz
+wget https://github.com/markhosny/linux-pen-helper/releases/download/v1.0.1/linux-pen-helper-1.0.1.tar.gz.sha256
+```
+
+Then verify the package and install it:
+
+```bash
+sha256sum -c linux-pen-helper-1.0.1.tar.gz.sha256
+tar -xzf linux-pen-helper-1.0.1.tar.gz
+cd linux-pen-helper-1.0.1
+./install.sh
+```
+
+The `sha256sum -c` line should print `linux-pen-helper-1.0.1.tar.gz: OK`. You can also download both files from the [Releases page](https://github.com/markhosny/linux-pen-helper/releases) in a browser.
+
+### From a git clone
+
 Download the repository and run the installer as your normal desktop user:
 
 ```bash
@@ -195,7 +253,9 @@ The installer asks for administrator approval. To install for a specific user in
 sudo ./install.sh your-username
 ```
 
-After installation:
+### After installation
+
+These steps apply no matter which installation method you used:
 
 1. Enable the on-screen keyboard in **Settings → Accessibility** if it is off. To enable it from a terminal:
    ```bash
@@ -302,7 +362,7 @@ node tests/test_chrome_content.mjs
 - The Python tests cover pen gestures, watcher and accessibility behavior, and handwriting recognition. The two online handwriting tests contact Google Input Tools and need an internet connection.
 - `tests/sim_extension.mjs` simulates the GNOME Shell environment and has no extra dependencies.
 - `tests/test_chrome_content.mjs` needs **jsdom**. The combined runner skips this suite if jsdom is missing; all other suites still run.
-- The combined runner also checks the JavaScript syntax and the syntax of the install and uninstall scripts.
+- The combined runner also checks the JavaScript syntax and the syntax of the install, uninstall, and one-line installer scripts.
 
 ## Privacy
 

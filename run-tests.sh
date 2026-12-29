@@ -31,5 +31,10 @@ else
   failed=1
 fi
 
-run bash -n install.sh uninstall.sh
+run bash -n install.sh
+run bash -n uninstall.sh
+# The one-line installer is not included in the release archive.
+if [[ -e get.sh ]]; then
+  run bash -n get.sh
+fi
 exit "$failed"

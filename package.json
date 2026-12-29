@@ -1,6 +1,6 @@
 {
   "name": "linux-pen-helper",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Stylus gestures and on-screen typing for Linux desktops running GNOME 46 on Wayland",
   "license": "MIT",
