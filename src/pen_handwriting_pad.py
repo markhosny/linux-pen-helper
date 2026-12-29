@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Windows 11-style floating Handwriting Pad for Chrome and desktop apps (GTK4)."""
+"""Floating Handwriting Pad for Chrome and desktop apps (GTK4)."""
 
 from __future__ import annotations
 

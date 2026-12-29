@@ -66,7 +66,7 @@ def run_gui() -> int:
             btn_pad.connect("clicked", lambda *_: subprocess.Popen(["/usr/local/bin/pen-handwriting-pad"]))
             box.append(btn_pad)
 
-            btn_auto = Gtk.Button(label="Auto (Windows 11 Style)\nScroll in apps, write in Rnote/drawing apps")
+            btn_auto = Gtk.Button(label="Auto\nScroll in apps, write in Rnote/drawing apps")
             btn_auto.connect("clicked", lambda *_: self._set("auto"))
             box.append(btn_auto)
 

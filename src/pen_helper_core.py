@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Core Windows 11-style pen event translator and state machine.
+"""Core pen gesture translator and state machine.
 
 Browse mode:
 - Vertical drag: native virtual touchscreen drag-scroll/pan & flick
@@ -11,7 +11,7 @@ Browse mode:
 - Long-press (0.5s):
     * Chrome extension active: moves pointer to tip + local bridge "long_press"
       (Chrome selects word & shows Copy toolbar on text, OR shows Paste toolbar on input)
-    * Outside Chrome: native right-click (BTN_RIGHT) context menu like Windows 11
+    * Outside Chrome: native right-click (BTN_RIGHT) context menu on press-and-hold
 - Side button (BTN_STYLUS): native right-click (BTN_RIGHT) at pen tip everywhere.
 - Eraser end (BTN_TOOL_RUBBER): passes through to virtual stylus.
 
@@ -321,7 +321,7 @@ class PenStateMachine:
         """Long press:
         - Inside Chrome (extension active): move pointer to exact pen tip + local bridge "long_press"
           so Chrome shows floating Copy toolbar (on text) or Paste toolbar (on input).
-        - Outside Chrome: normal Windows-style press-and-hold right-click context menu.
+        - Outside Chrome: normal press-and-hold right-click context menu.
         """
         self._move_pointer_to(x, y)
         t = now + self.PTR_MOVE_SETTLE_SEC

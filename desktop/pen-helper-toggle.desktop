@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Pen: Browse / Write
-Comment=Switch stylus between Windows 11-style Browse (scroll & copy/paste) and Write (pen & pressure)
+Comment=Switch stylus between Browse (scroll & copy/paste) and Write (pen & pressure)
 Exec=/usr/local/bin/pen-helper-ctl gui
 Icon=input-tablet
 Terminal=false
@@ -13,7 +13,7 @@ Name=Quick Toggle (Browse / Write)
 Exec=/usr/local/bin/pen-helper-ctl toggle
 
 [Desktop Action Auto]
-Name=Auto (Windows 11 Style)
+Name=Auto
 Exec=/usr/local/bin/pen-helper-ctl auto
 
 [Desktop Action Browse]

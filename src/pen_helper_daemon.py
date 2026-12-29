@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root systemd daemon for Windows 11-style pen behavior on Linux/Wayland."""
+"""Root systemd daemon for pen gestures and stylus mode switching on Linux/Wayland."""
 
 from __future__ import annotations
 
@@ -361,7 +361,7 @@ _shared_gesture_writer = None
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Windows 11-style pen helper daemon")
+    parser = argparse.ArgumentParser(description="Pen helper daemon for scrolling, editing, and handwriting")
     parser.add_argument("--device-name", default="", help="Optional stylus device name. Empty means auto-detect.")
     parser.add_argument("--socket", default="/run/pen-helper/control.sock")
     parser.add_argument("--group", default="")

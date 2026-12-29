@@ -1,7 +1,7 @@
 {
   "uuid": "pen-helper-focus@pen-helper",
   "name": "Linux Pen Helper",
-  "description": "Reports focused app for Windows 11-style pen mode switching and adds a panel toggle.",
+  "description": "Reports the focused app for automatic pen mode switching and adds a panel toggle.",
   "shell-version": [
     "46"
   ],

@@ -44,7 +44,7 @@ export default class PenHelperFocusExtension extends Extension {
             this._indicator.menu.addMenuItem(item);
         };
 
-        addItem('Auto (Windows 11 Style)', 'auto', 'Pen: Auto');
+        addItem('Auto', 'auto', 'Pen: Auto');
         addItem('Browse (Scroll & Hold-to-Copy)', 'browse', 'Pen: Browse');
         addItem('Write (Pen & Pressure)', 'write', 'Pen: Write');
 

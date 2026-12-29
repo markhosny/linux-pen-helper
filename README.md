@@ -1,6 +1,6 @@
 # Linux Pen Helper
 
-**Use a stylus on Linux the way you use one on Windows 11:** scroll, select, copy and paste, erase by scribbling, type with on-screen keyboards, and write by hand in English or Arabic.
+**Do more with a stylus on Linux:** scroll, select, copy and paste, erase by scribbling, type with on-screen keyboards, and write by hand in English or Arabic.
 
 ![Linux Pen Helper banner](docs/images/banner.png)
 
@@ -26,7 +26,7 @@ Installed services and commands use the short name `pen-helper`, for example `pe
 
 ## The problem
 
-This project started with a Lenovo ThinkPad 11e Yoga Gen 6, a convertible laptop with a touchscreen and a stylus, running Zorin OS 18.1. The laptop was comfortable for browsing, but using the pen on it did not feel like using the same pen on Windows 11.
+This project started with a Lenovo ThinkPad 11e Yoga Gen 6, a convertible laptop with a touchscreen and a stylus, running Zorin OS 18.1. The laptop was comfortable for browsing, but using the pen on it felt clumsy.
 
 - **The pen behaved like a mouse.** Dragging across a page selected text instead of scrolling. Reading with the pen, or moving around a page while holding the laptop as a tablet, was awkward.
 - **The same pen has two jobs.** In a browser, dragging should scroll. In a drawing or note-taking app, dragging should draw and keep pressure sensitivity. Switching by hand every time you change apps interrupts your work.

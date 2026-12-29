@@ -1,5 +1,5 @@
 [Unit]
-Description=Windows 11-Style Pen Helper (Browse/Write Stylus Translator)
+Description=Pen Helper (Browse/Write Stylus Translator)
 After=systemd-udevd.service
 
 [Service]

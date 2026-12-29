@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for PenStateMachine (scroll, horizontal drag-select, scratch-to-erase, Windows 11 toolbar hold)."""
+"""Unit tests for PenStateMachine (scroll, horizontal drag-select, scratch-to-erase, long press to open the editing toolbar)."""
 
 import unittest
 from typing import List, Tuple
@@ -108,7 +108,7 @@ class TestPenStateMachine(unittest.TestCase):
         self.assertAlmostEqual(self.gestures[0]["x"], 8000 / 25600, places=4)
         self.assertAlmostEqual(self.gestures[0]["y"], 6000 / 14400, places=4)
 
-    def test_long_press_outside_chrome_restores_windows_right_click_menu(self) -> None:
+    def test_long_press_outside_chrome_opens_right_click_menu(self) -> None:
         self.sm.set_chrome_ext_active(False)
         send_frame(self.sm, [(EV_KEY, BTN_TOOL_PEN, 1), (EV_ABS, ABS_X, 8000), (EV_ABS, ABS_Y, 6000)], now=2.0)
         send_frame(self.sm, [(EV_KEY, BTN_TOUCH, 1)], now=2.05)

@@ -240,7 +240,7 @@
     }, 1100);
   }
 
-  // --- Windows 11-style Floating Action Bar (Copy / Cut / Paste, never steals focus) ---
+  // --- Floating Action Bar (Copy / Cut / Paste, never steals focus) ---
   let barHost = null;
   let barShadow = null;
 
@@ -557,7 +557,7 @@
 
   function handlePenGesture(sig) {
     if (sig === "long_press") {
-      // Long-press: NEVER auto-copy or auto-paste; show Windows 11-style floating bar
+      // Long-press: NEVER auto-copy or auto-paste; show a floating toolbar with Copy, Cut, and Paste actions
       const ed = findEditableDeep(lastX, lastY);
       if (ed) {
         activeEditable = ed;
