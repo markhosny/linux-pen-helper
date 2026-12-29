@@ -1,0 +1,20 @@
+{
+  "name": "linux-pen-helper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Windows 11-style stylus behavior for Linux desktops running GNOME 46 on Wayland",
+  "license": "MIT",
+  "author": "Mark Hosny",
+  "scripts": {
+    "test": "bash run-tests.sh",
+    "test:python": "PYTHONPATH=src python3 -m unittest discover -s tests -v",
+    "test:gnome": "node tests/sim_extension.mjs",
+    "test:chrome": "node tests/test_chrome_content.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.3"
+  }
+}

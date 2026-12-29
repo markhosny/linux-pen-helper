@@ -1,0 +1,16 @@
+[Unit]
+Description=Windows 11-Style Pen Helper (Browse/Write Stylus Translator)
+After=systemd-udevd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/libexec/pen-helper/pen_helper_daemon.py --group @PEN_GROUP@
+RuntimeDirectory=pen-helper
+RuntimeDirectoryMode=0755
+Restart=on-failure
+RestartSec=2
+KillSignal=SIGTERM
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target

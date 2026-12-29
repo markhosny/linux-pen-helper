@@ -1,0 +1,11 @@
+[Unit]
+Description=Republish the Pen Chrome extension when its files change
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/.local/share/pen-helper-installer/chrome-install/pen-chrome-ext-watch
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

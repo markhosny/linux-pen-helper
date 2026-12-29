@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.bak
+*.bak-*
+*~
+.DS_Store
+*.pem
+bridge-token
+signing-key.pem
+chrome-ext/
+*.crx
+.vscode/
+.idea/
+node_modules/

@@ -1,0 +1,12 @@
+[Unit]
+Description=Local update server for the Pen Chrome extension (127.0.0.1:47892)
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/.local/share/pen-helper-installer/chrome-install/pen-chrome-ext-server
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

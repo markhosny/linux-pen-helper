@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Pen Handwriting Pad
+Comment=Write with your pen in English or Arabic and insert typed text into Chrome or any app
+Exec=/usr/local/bin/pen-handwriting-pad
+Icon=accessories-text-editor
+Terminal=false
+Categories=Utility;Accessibility;
