@@ -33,7 +33,6 @@ from uinput_evdev import (
     ABS_PRESSURE,
     ABS_X,
     ABS_Y,
-    AbsInfo,
     BTN_LEFT,
     BTN_RIGHT,
     BTN_STYLUS,
@@ -45,6 +44,7 @@ from uinput_evdev import (
     EV_KEY,
     EV_SYN,
     SYN_REPORT,
+    AbsInfo,
 )
 
 KEY_LEFTCTRL = 29
@@ -79,6 +79,15 @@ class PenStateMachine:
     TAP_RELEASE_SEC = 0.020
     PTR_MOVE_SETTLE_SEC = 0.030
     CLICK_HOLD_SEC = 0.025
+    GESTURE_RELEASE_DELAY_SEC = 0.030
+    HORIZONTAL_SELECT_RATIO = 1.4
+    SCRATCH_MIN_REVERSALS = 3
+    SCRATCH_MAX_SEC = 2.2
+    SCRATCH_LEG_MIN = 120.0
+    SCRATCH_LEG_THRESHOLD_FACTOR = 0.75
+    SCRATCH_BAND_THRESHOLD_FACTOR = 5.0
+    SCRATCH_BAND_SPAN_FACTOR = 0.18
+    TRACKING_ID_MAX = 65000
 
     def __init__(
         self,
@@ -91,11 +100,7 @@ class PenStateMachine:
         self.sink = sink
         self.abs_x = abs_x
         self.abs_y = abs_y
-        self.drag_threshold = (
-            drag_threshold
-            if drag_threshold is not None
-            else compute_drag_threshold(abs_x, abs_y)
-        )
+        self.drag_threshold = drag_threshold if drag_threshold is not None else compute_drag_threshold(abs_x, abs_y)
         self.long_press_sec = long_press_sec
 
         self.override_mode: str = "auto"
@@ -127,7 +132,7 @@ class PenStateMachine:
         self._last_touch_y: Optional[int] = None
 
         # Scratch-to-erase tracker during pointer_select
-        self._sel_dir: int = 0            # -1 left, +1 right, 0 unset
+        self._sel_dir: int = 0  # -1 left, +1 right, 0 unset
         self._sel_extreme_x: int = 0
         self._sel_reversals: int = 0
         self._sel_min_y: int = 0
@@ -205,12 +210,14 @@ class PenStateMachine:
     def _release_all_virtual(self) -> None:
         self._cancel_timer("long_press_check")
         if self._touch_slot_active:
-            self.sink.emit_touch([
-                (EV_ABS, ABS_MT_SLOT, 0),
-                (EV_ABS, ABS_MT_TRACKING_ID, -1),
-                (EV_KEY, BTN_TOUCH, 0),
-                (EV_SYN, SYN_REPORT, 0),
-            ])
+            self.sink.emit_touch(
+                [
+                    (EV_ABS, ABS_MT_SLOT, 0),
+                    (EV_ABS, ABS_MT_TRACKING_ID, -1),
+                    (EV_KEY, BTN_TOUCH, 0),
+                    (EV_SYN, SYN_REPORT, 0),
+                ]
+            )
             self._touch_slot_active = False
             self._last_touch_x = None
             self._last_touch_y = None
@@ -256,66 +263,72 @@ class PenStateMachine:
                 self._start_long_press(self._press_x, self._press_y, now)
         elif action.kind == "tap_up":
             if self._touch_slot_active and self.browse_state != "touch_drag":
-                self.sink.emit_touch([
-                    (EV_ABS, ABS_MT_SLOT, 0),
-                    (EV_ABS, ABS_MT_TRACKING_ID, -1),
-                    (EV_KEY, BTN_TOUCH, 0),
-                    (EV_SYN, SYN_REPORT, 0),
-                ])
+                self.sink.emit_touch(
+                    [
+                        (EV_ABS, ABS_MT_SLOT, 0),
+                        (EV_ABS, ABS_MT_TRACKING_ID, -1),
+                        (EV_KEY, BTN_TOUCH, 0),
+                        (EV_SYN, SYN_REPORT, 0),
+                    ]
+                )
                 self._touch_slot_active = False
                 self._last_touch_x = None
                 self._last_touch_y = None
                 self._maybe_switch_mode()
         elif action.kind == "ptr_btn":
             btn_code, btn_val = action.payload
-            self.sink.emit_pointer([
-                (EV_KEY, btn_code, btn_val),
-                (EV_SYN, SYN_REPORT, 0),
-            ])
+            self.sink.emit_pointer(
+                [
+                    (EV_KEY, btn_code, btn_val),
+                    (EV_SYN, SYN_REPORT, 0),
+                ]
+            )
         elif action.kind.startswith("chrome_gesture:"):
             if self.gesture_listener is not None:
                 x, y, sx, sy = action.payload
                 span_x = max(1, self.abs_x.maximum - self.abs_x.minimum)
                 span_y = max(1, self.abs_y.maximum - self.abs_y.minimum)
+
                 def norm(v, lo, span):
                     return round(min(1.0, max(0.0, (v - lo) / span)), 5)
+
                 try:
-                    self.gesture_listener({
-                        "type": action.kind.split(":", 1)[1],
-                        "x": norm(x, self.abs_x.minimum, span_x),
-                        "y": norm(y, self.abs_y.minimum, span_y),
-                        "start_x": norm(sx, self.abs_x.minimum, span_x),
-                        "start_y": norm(sy, self.abs_y.minimum, span_y),
-                    })
+                    self.gesture_listener(
+                        {
+                            "type": action.kind.split(":", 1)[1],
+                            "x": norm(x, self.abs_x.minimum, span_x),
+                            "y": norm(y, self.abs_y.minimum, span_y),
+                            "start_x": norm(sx, self.abs_x.minimum, span_x),
+                            "start_y": norm(sy, self.abs_y.minimum, span_y),
+                        }
+                    )
                 except Exception:
+                    # Gesture delivery must not interrupt the input loop.
                     pass
-        elif action.kind == "kbd_key":
-            key_code, key_val = action.payload
-            self.sink.emit_keyboard([
-                (EV_KEY, key_code, key_val),
-                (EV_SYN, SYN_REPORT, 0),
-            ])
 
     def _move_pointer_to(self, x: int, y: int) -> None:
         if self._last_ptr_x == x and self._last_ptr_y == y:
             nudge_x = x + 1 if x < self.abs_x.maximum else max(self.abs_x.minimum, x - 1)
-            self.sink.emit_pointer([
-                (EV_ABS, ABS_X, nudge_x),
+            self.sink.emit_pointer(
+                [
+                    (EV_ABS, ABS_X, nudge_x),
+                    (EV_ABS, ABS_Y, y),
+                    (EV_SYN, SYN_REPORT, 0),
+                ]
+            )
+        self.sink.emit_pointer(
+            [
+                (EV_ABS, ABS_X, x),
                 (EV_ABS, ABS_Y, y),
                 (EV_SYN, SYN_REPORT, 0),
-            ])
-        self.sink.emit_pointer([
-            (EV_ABS, ABS_X, x),
-            (EV_ABS, ABS_Y, y),
-            (EV_SYN, SYN_REPORT, 0),
-        ])
+            ]
+        )
         self._last_ptr_x = x
         self._last_ptr_y = y
 
     def _schedule_chrome_gesture(self, gesture: str, x: int, y: int, start_at: float) -> None:
         # Deliver gestures over the local bridge; no keyboard events are generated.
-        self._schedule(start_at, "chrome_gesture:" + gesture,
-                       (x, y, self._press_x, self._press_y))
+        self._schedule(start_at, "chrome_gesture:" + gesture, (x, y, self._press_x, self._press_y))
 
     def _start_long_press(self, x: int, y: int, now: float) -> None:
         """Long press:
@@ -343,7 +356,7 @@ class PenStateMachine:
     def _update_scratch_tracker(self, x: int, y: int) -> None:
         self._sel_min_y = min(self._sel_min_y, y)
         self._sel_max_y = max(self._sel_max_y, y)
-        leg_min = max(120.0, 0.75 * self.drag_threshold)
+        leg_min = max(self.SCRATCH_LEG_MIN, self.SCRATCH_LEG_THRESHOLD_FACTOR * self.drag_threshold)
         if self._sel_dir > 0:
             if x > self._sel_extreme_x:
                 self._sel_extreme_x = x
@@ -362,26 +375,35 @@ class PenStateMachine:
     def _is_scratch_gesture(self, now: float) -> bool:
         elapsed = now - self._sel_start_time
         span_y = self._sel_max_y - self._sel_min_y
-        max_band_y = max(self.drag_threshold * 5.0, 0.18 * max(1, self.abs_y.maximum - self.abs_y.minimum))
-        return self._sel_reversals >= 3 and elapsed <= 2.2 and span_y <= max_band_y
+        max_band_y = max(
+            self.drag_threshold * self.SCRATCH_BAND_THRESHOLD_FACTOR,
+            self.SCRATCH_BAND_SPAN_FACTOR * max(1, self.abs_y.maximum - self.abs_y.minimum),
+        )
+        return (
+            self._sel_reversals >= self.SCRATCH_MIN_REVERSALS
+            and elapsed <= self.SCRATCH_MAX_SEC
+            and span_y <= max_band_y
+        )
 
     def _next_tid(self) -> int:
         tid = self._tracking_id
-        self._tracking_id = 1 if tid >= 65000 else tid + 1
+        self._tracking_id = 1 if tid >= self.TRACKING_ID_MAX else tid + 1
         return tid
 
     def _emit_touch_down(self, x: int, y: int) -> None:
         tid = self._next_tid()
-        self.sink.emit_touch([
-            (EV_ABS, ABS_MT_SLOT, 0),
-            (EV_ABS, ABS_MT_TRACKING_ID, tid),
-            (EV_ABS, ABS_MT_POSITION_X, x),
-            (EV_ABS, ABS_MT_POSITION_Y, y),
-            (EV_KEY, BTN_TOUCH, 1),
-            (EV_ABS, ABS_X, x),
-            (EV_ABS, ABS_Y, y),
-            (EV_SYN, SYN_REPORT, 0),
-        ])
+        self.sink.emit_touch(
+            [
+                (EV_ABS, ABS_MT_SLOT, 0),
+                (EV_ABS, ABS_MT_TRACKING_ID, tid),
+                (EV_ABS, ABS_MT_POSITION_X, x),
+                (EV_ABS, ABS_MT_POSITION_Y, y),
+                (EV_KEY, BTN_TOUCH, 1),
+                (EV_ABS, ABS_X, x),
+                (EV_ABS, ABS_Y, y),
+                (EV_SYN, SYN_REPORT, 0),
+            ]
+        )
         self._touch_slot_active = True
         self._last_touch_x = x
         self._last_touch_y = y
@@ -402,12 +424,14 @@ class PenStateMachine:
 
     def _emit_touch_up(self) -> None:
         if self._touch_slot_active:
-            self.sink.emit_touch([
-                (EV_ABS, ABS_MT_SLOT, 0),
-                (EV_ABS, ABS_MT_TRACKING_ID, -1),
-                (EV_KEY, BTN_TOUCH, 0),
-                (EV_SYN, SYN_REPORT, 0),
-            ])
+            self.sink.emit_touch(
+                [
+                    (EV_ABS, ABS_MT_SLOT, 0),
+                    (EV_ABS, ABS_MT_TRACKING_ID, -1),
+                    (EV_KEY, BTN_TOUCH, 0),
+                    (EV_SYN, SYN_REPORT, 0),
+                ]
+            )
             self._touch_slot_active = False
             self._last_touch_x = None
             self._last_touch_y = None
@@ -501,7 +525,7 @@ class PenStateMachine:
                 if dist > self.drag_threshold:
                     self._cancel_timer("long_press_check")
                     # Horizontal initial drag in Chrome -> mouse drag-to-select (no blue handles!)
-                    if self.chrome_ext_active and dx > dy * 1.4:
+                    if self.chrome_ext_active and dx > dy * self.HORIZONTAL_SELECT_RATIO:
                         self.browse_state = "pointer_select"
                         self._init_scratch_tracker(self._press_x, self.last_x, self._press_y, self.last_y, now)
                         self._move_pointer_to(self._press_x, self._press_y)
@@ -529,6 +553,7 @@ class PenStateMachine:
                     try:
                         self.tap_listener(self._press_x, self._press_y, self.focused_app, self.chrome_ext_active)
                     except Exception:
+                        # Tap reporting is best-effort; the click still happens.
                         pass
             elif self.browse_state == "touch_drag":
                 self._emit_touch_up()
@@ -541,7 +566,12 @@ class PenStateMachine:
                 is_scratch = self._is_scratch_gesture(now)
                 self.browse_state = "idle"
                 # Notify Chrome extension through the local bridge.
-                self._schedule_chrome_gesture("erase" if is_scratch else "select", self.last_x, self.last_y, now + 0.030)
+                self._schedule_chrome_gesture(
+                    "erase" if is_scratch else "select",
+                    self.last_x,
+                    self.last_y,
+                    now + self.GESTURE_RELEASE_DELAY_SEC,
+                )
                 self._maybe_switch_mode()
             else:
                 self.browse_state = "idle"

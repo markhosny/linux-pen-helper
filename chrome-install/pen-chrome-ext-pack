@@ -1,9 +1,17 @@
 #!/usr/bin/env python3
 """Pack the local pen Chrome extension as a CRX3 and write its update manifest.
-Usage: pen-chrome-ext-pack [--bump]
+Usage: pen-chrome-ext-pack [--bump | --install]
 Keeps the signing key in ~/.config/pen-helper/chrome-ext/ (0600). Never prints secrets.
 """
-import hashlib, io, json, os, shutil, struct, sys, zipfile
+
+import hashlib
+import io
+import json
+import os
+import struct
+import sys
+import zipfile
+
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
@@ -16,6 +24,7 @@ STATE = os.path.join(BASE, "state.json")
 TOKEN = os.path.join(HOME, ".config", "pen-helper", "bridge-token")
 PORT = 47892
 
+
 def varint(n):
     out = b""
     while True:
@@ -26,8 +35,10 @@ def varint(n):
         else:
             return out + bytes([b])
 
+
 def field(num, data):
     return varint((num << 3) | 2) + varint(len(data)) + data
+
 
 def load_key():
     os.makedirs(BASE, mode=0o700, exist_ok=True)
@@ -36,15 +47,21 @@ def load_key():
         with open(KEY, "rb") as f:
             return serialization.load_pem_private_key(f.read(), password=None)
     k = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    pem = k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    pem = k.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
     fd = os.open(KEY, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as f:
         f.write(pem)
     return k
 
+
 def ext_id(pub_der):
     h = hashlib.sha256(pub_der).hexdigest()[:32]
     return "".join(chr(ord("a") + int(c, 16)) for c in h)
+
 
 def source_files():
     files = {}
@@ -55,31 +72,51 @@ def source_files():
                 files[name] = f.read()
     return files
 
+
+def content_digest(files, manifest):
+    payload = b"".join(k.encode() + b"\0" + v for k, v in files.items() if k != "manifest.json")
+    payload += json.dumps({k: v for k, v in manifest.items() if k != "version"}, sort_keys=True).encode()
+    return hashlib.sha256(payload).hexdigest()
+
+
+def write_manifest(manifest):
+    encoded = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    with open(os.path.join(SRC, "manifest.json"), "w", encoding="utf-8") as f:
+        f.write(encoded.decode("utf-8"))
+    return encoded
+
+
 def main():
     bump = "--bump" in sys.argv
+    install = "--install" in sys.argv
     files = source_files()
     manifest = json.loads(files["manifest.json"].decode("utf-8"))
-    tok = open(TOKEN).read().strip().encode()
+    tok = open(TOKEN, encoding="utf-8").read().strip().encode()
     if tok and tok not in files.get("background.js", b""):
         print("ERROR: background.js does not contain this user's bridge token; refusing to pack.", file=sys.stderr)
         return 2
     state = {}
     if os.path.exists(STATE):
-        state = json.load(open(STATE))
-    digest = hashlib.sha256(b"".join(k.encode() + b"\0" + v for k, v in files.items() if k != "manifest.json") + json.dumps({k: v for k, v in manifest.items() if k != "version"}, sort_keys=True).encode()).hexdigest()
+        with open(STATE, encoding="utf-8") as f:
+            state = json.load(f)
+    digest = content_digest(files, manifest)
     version = manifest["version"]
-    if bump and state.get("digest") and state["digest"] != digest:
+    changed = bump and state.get("digest") and state["digest"] != digest
+    # Installation always publishes a version that Chrome recognizes as an update.
+    if changed or (install and state.get("version")):
         sv = tuple(int(x) for x in state.get("version", "0").split("."))
         mv = tuple(int(x) for x in version.split("."))
         if mv <= sv:
             parts = list(sv)
-            parts[-1] += 1
+            if install:
+                parts.extend([0] * (3 - len(parts)))
+                parts[2] += 1
+            else:
+                parts[-1] += 1
             version = ".".join(map(str, parts))
             manifest["version"] = version
-            files["manifest.json"] = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
-            with open(os.path.join(SRC, "manifest.json"), "w", encoding="utf-8") as f:
-                f.write(files["manifest.json"].decode("utf-8"))
-        digest = hashlib.sha256(b"".join(k.encode() + b"\0" + v for k, v in files.items() if k != "manifest.json") + json.dumps({k: v for k, v in manifest.items() if k != "version"}, sort_keys=True).encode()).hexdigest()
+            files["manifest.json"] = write_manifest(manifest)
+        digest = content_digest(files, manifest)
 
     key = load_key()
     pub_der = key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
@@ -108,16 +145,20 @@ def main():
         f.write(crx)
     os.chmod(tmp, 0o644)
     os.replace(tmp, os.path.join(PUB, "pen-helper.crx"))
-    xml = ("<?xml version='1.0' encoding='UTF-8'?>\n"
-           "<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>\n"
-           f"  <app appid='{eid}'>\n"
-           f"    <updatecheck codebase='http://127.0.0.1:{PORT}/pen-helper.crx' version='{version}' />\n"
-           "  </app>\n</gupdate>\n")
-    with open(os.path.join(PUB, "updates.xml"), "w") as f:
+    xml = (
+        "<?xml version='1.0' encoding='UTF-8'?>\n"
+        "<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>\n"
+        f"  <app appid='{eid}'>\n"
+        f"    <updatecheck codebase='http://127.0.0.1:{PORT}/pen-helper.crx' version='{version}' />\n"
+        "  </app>\n</gupdate>\n"
+    )
+    with open(os.path.join(PUB, "updates.xml"), "w", encoding="utf-8") as f:
         f.write(xml)
-    json.dump({"digest": digest, "version": version, "id": eid}, open(STATE, "w"))
+    with open(STATE, "w", encoding="utf-8") as f:
+        json.dump({"digest": digest, "version": version, "id": eid}, f)
     print(f"packed id={eid} version={version}")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

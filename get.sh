@@ -14,12 +14,12 @@
 # Made by: Mark Hosny
 set -euo pipefail
 
-VERSION="1.0.1"
+VERSION="1.1.0"
 ARCHIVE="linux-pen-helper-$VERSION.tar.gz"
 TOPDIR="linux-pen-helper-$VERSION"
 RELEASE_URL="https://github.com/markhosny/linux-pen-helper/releases/download/v$VERSION/$ARCHIVE"
 # SHA-256 of $ARCHIVE. get.sh is not part of the archive, so this value stays valid.
-SHA256="418542b4707a2c655f8707e619ac6ae61d2435818b8bef019718e645b9f76756"
+SHA256="be527d4f6d8261708fb08c478d6f77dc36ecba02a7bd27828efc89399ce1dec8"
 
 FORCE=0
 for arg in "$@"; do

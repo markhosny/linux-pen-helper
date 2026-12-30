@@ -1,0 +1,16 @@
+.pen-helper-toast {
+  position: fixed;
+  z-index: 2147483647;
+  pointer-events: none;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(17, 24, 39, 0.92);
+  color: #fff;
+  font:
+    600 13px/1.2 system-ui,
+    -apple-system,
+    sans-serif;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  transition: opacity 0.18s ease;
+  opacity: 0;
+}

@@ -12,3 +12,5 @@ chrome-ext/
 .vscode/
 .idea/
 node_modules/
+.ruff_cache/
+

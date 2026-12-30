@@ -86,9 +86,7 @@ def recognize_online(
         return RecognitionResult([], "google-online", error=str(exc))
 
 
-def render_strokes_pgm(
-    strokes: Sequence[Stroke], width: int, height: int, radius: int = 3
-) -> bytes:
+def render_strokes_pgm(strokes: Sequence[Stroke], width: int, height: int, radius: int = 3) -> bytes:
     """Render strokes into an 8-bit grayscale PGM image (white background, black ink)."""
     w = max(64, int(width))
     h = max(64, int(height))
@@ -125,9 +123,7 @@ def render_strokes_pgm(
     return header + bytes(buf)
 
 
-def recognize_offline(
-    strokes: Sequence[Stroke], width: int, height: int, lang: str = "en"
-) -> RecognitionResult:
+def recognize_offline(strokes: Sequence[Stroke], width: int, height: int, lang: str = "en") -> RecognitionResult:
     if not strokes:
         return RecognitionResult([], "tesseract-offline")
     if not shutil.which("tesseract"):

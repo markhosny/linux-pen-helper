@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for PenStateMachine (scroll, horizontal drag-select, scratch-to-erase, long press to open the editing toolbar)."""
+"""Unit tests for PenStateMachine gestures and mode switching."""
 
 import unittest
 from typing import List, Tuple
@@ -9,7 +9,6 @@ from uinput_evdev import (
     ABS_PRESSURE,
     ABS_X,
     ABS_Y,
-    AbsInfo,
     BTN_LEFT,
     BTN_RIGHT,
     BTN_STYLUS,
@@ -19,6 +18,7 @@ from uinput_evdev import (
     EV_KEY,
     EV_SYN,
     SYN_REPORT,
+    AbsInfo,
 )
 
 
@@ -29,14 +29,29 @@ class RecordingSink:
         self.pointer: List[List[Tuple[int, int, int]]] = []
         self.keyboard: List[List[Tuple[int, int, int]]] = []
 
-    def emit_touch(self, events): self.touch.append(list(events))
-    def emit_stylus(self, events): self.stylus.append(list(events))
-    def emit_pointer(self, events): self.pointer.append(list(events))
-    def emit_keyboard(self, events): self.keyboard.append(list(events))
-    def all_touch(self): return [e for f in self.touch for e in f]
-    def all_stylus(self): return [e for f in self.stylus for e in f]
-    def all_pointer(self): return [e for f in self.pointer for e in f]
-    def all_keyboard(self): return [e for f in self.keyboard for e in f]
+    def emit_touch(self, events):
+        self.touch.append(list(events))
+
+    def emit_stylus(self, events):
+        self.stylus.append(list(events))
+
+    def emit_pointer(self, events):
+        self.pointer.append(list(events))
+
+    def emit_keyboard(self, events):
+        self.keyboard.append(list(events))
+
+    def all_touch(self):
+        return [e for f in self.touch for e in f]
+
+    def all_stylus(self):
+        return [e for f in self.stylus for e in f]
+
+    def all_pointer(self):
+        return [e for f in self.pointer for e in f]
+
+    def all_keyboard(self):
+        return [e for f in self.keyboard for e in f]
 
 
 def send_frame(sm: PenStateMachine, events: List[Tuple[int, int, int]], now: float) -> None:
@@ -82,7 +97,7 @@ class TestPenStateMachine(unittest.TestCase):
         self.assertEqual([g["type"] for g in self.gestures], ["select"])
         self.assertEqual(self.sink.all_keyboard(), [])
 
-    def test_scratch_to_erase_sends_erase_hotkey(self) -> None:
+    def test_scratch_to_erase_sends_erase_gesture(self) -> None:
         self.sm.set_chrome_ext_active(True)
         send_frame(self.sm, [(EV_KEY, BTN_TOOL_PEN, 1), (EV_ABS, ABS_X, 5000), (EV_ABS, ABS_Y, 4000)], now=1.0)
         send_frame(self.sm, [(EV_KEY, BTN_TOUCH, 1)], now=1.05)
@@ -96,7 +111,7 @@ class TestPenStateMachine(unittest.TestCase):
         self.assertEqual([g["type"] for g in self.gestures], ["erase"])
         self.assertEqual(self.sink.all_keyboard(), [])
 
-    def test_long_press_chrome_triggers_floating_toolbar_hotkey(self) -> None:
+    def test_long_press_chrome_sends_long_press_gesture(self) -> None:
         self.sm.set_chrome_ext_active(True)
         send_frame(self.sm, [(EV_KEY, BTN_TOOL_PEN, 1), (EV_ABS, ABS_X, 8000), (EV_ABS, ABS_Y, 6000)], now=2.0)
         send_frame(self.sm, [(EV_KEY, BTN_TOUCH, 1)], now=2.05)

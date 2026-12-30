@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
 """Watch ~/Documents/Pen-Chrome-Helper and republish the CRX with a bumped version when it changes."""
-import hashlib, os, subprocess, time
+import hashlib
+import os
+import subprocess
+import time
+
 SRC = os.path.expanduser("~/Documents/Pen-Chrome-Helper")
 PACK = os.path.expanduser("~/.local/share/pen-helper-installer/chrome-install/pen-chrome-ext-pack")
+POLL_SEC = 5
+SETTLE_SEC = 3
+
 
 def snap():
     out = []
@@ -16,11 +23,12 @@ def snap():
         pass
     return hashlib.sha256("|".join(out).encode()).hexdigest()
 
+
 last = snap()
 while True:
-    time.sleep(5)
+    time.sleep(POLL_SEC)
     cur = snap()
     if cur != last:
-        time.sleep(3)  # let a multi-file copy finish
+        time.sleep(SETTLE_SEC)  # let a multi-file copy finish
         subprocess.run(["/usr/bin/python3", PACK, "--bump"], check=False)
         last = snap()

@@ -9,46 +9,54 @@ Security:
 from __future__ import annotations
 
 import hmac
-import json
 import http.server
+import json
+import logging
 import os
 import secrets
-import socket
 import subprocess
 import threading
 import time
 from typing import Optional, Tuple
 from urllib.parse import parse_qs, urlsplit
 
-SOCK_PATH = "/run/pen-helper/control.sock"
-RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
-FOCUS_FILE = os.path.join(RUNTIME_DIR, "pen-helper-focus")
-TAP_FILE = os.path.join(RUNTIME_DIR, "pen-helper-tap")
-MODE_FILE = os.path.join(RUNTIME_DIR, "pen-helper-mode")
-EDITABLE_FILE = os.path.join(RUNTIME_DIR, "pen-helper-editable")
-TOKEN_PATH = os.path.expanduser("~/.config/pen-helper/bridge-token")
-BRIDGE_PORT = 47891
-GESTURE_PATH = "/run/pen-helper/gestures.json"
-
-WRITING_APPS = (
-    "rnote",
-    "xournalpp",
-    "xournal",
-    "krita",
-    "gimp",
-    "inkscape",
-    "pinta",
-    "mypaint",
-    "lorien",
-    "blender",
-    "styluslabs",
-    "sdraw",
+from pen_helper_client import query_daemon, send_daemon
+from pen_helper_config import (
+    ATSPI_MIN_SCREEN_HEIGHT,
+    ATSPI_MIN_SCREEN_WIDTH,
+    BRIDGE_HOST,
+    BRIDGE_PORT,
+    BRIDGE_TOKEN_HEADER,
+    EDITABLE_FILE_NAME,
+    FOCUS_FILE_NAME,
+    FOCUS_ONLY_WRITING_APPS,
+    GESTURE_PATH,
+    HANDWRITING_PAD_BIN,
+    MODE_FILE_NAME,
+    ROUTE_CHROME_ACTIVE,
+    ROUTE_COPY,
+    ROUTE_GESTURE,
+    ROUTE_OPEN_PAD,
+    ROUTE_PASTE,
+    TAP_FILE_NAME,
+    TOKEN_PATH,
+    WRITING_APPS,
+    runtime_dir,
 )
+from pen_helper_io import atomic_write
+from pen_helper_protocol import format_editable, format_mode, parse_focus, parse_tap
 
-FOCUS_ONLY_WRITING_APPS = WRITING_APPS + (
-    "penhandwritingpad",
-    "pen-handwriting",
+RUNTIME_DIR = runtime_dir()
+FOCUS_FILE = os.path.join(RUNTIME_DIR, FOCUS_FILE_NAME)
+TAP_FILE = os.path.join(RUNTIME_DIR, TAP_FILE_NAME)
+MODE_FILE = os.path.join(RUNTIME_DIR, MODE_FILE_NAME)
+EDITABLE_FILE = os.path.join(RUNTIME_DIR, EDITABLE_FILE_NAME)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [pen-helper-watcher] %(levelname)s: %(message)s",
 )
+log = logging.getLogger("pen-helper-watcher")
 
 _last_chrome_ping = 0.0
 _bridge_token = ""
@@ -105,33 +113,11 @@ def _load_or_create_token() -> str:
     return tok
 
 
-def query_daemon(cmd: str) -> Optional[str]:
-    try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-            s.settimeout(0.5)
-            s.connect(SOCK_PATH)
-            s.sendall((cmd.strip() + "\n").encode("utf-8"))
-            data = s.recv(1024)
-        return data.decode("utf-8", "replace").strip()
-    except OSError:
-        return None
-
-
-def send_daemon(cmd: str) -> bool:
-    return query_daemon(cmd) is not None
-
-
 def _atomic_write(path: str, text: str) -> None:
-    tmp = f"{path}.tmp.{os.getpid()}"
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(text)
-        os.replace(tmp, path)
-    except OSError:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
+        atomic_write(path, text)
+    except OSError as exc:
+        log.debug("atomic write failed for %s: %s", path, exc)
 
 
 _ATSPI_EDITABLE_ROLES = {
@@ -191,8 +177,10 @@ def _get_atspi():
     _atspi_next_try = now + _ATSPI_RETRY_SEC
     try:
         import gi  # type: ignore
+
         gi.require_version("Atspi", "2.0")
         from gi.repository import Atspi  # type: ignore
+
         _atspi_mod = Atspi
     except Exception:
         _atspi_mod = None
@@ -258,8 +246,8 @@ def _atspi_check_focused_or_point(app_hint: str, nx: float, ny: float, max_nodes
                     if comp is not None:
                         ext = comp.get_extents(Atspi.CoordType.SCREEN)
                         # Approximate screen size from desktop or active window if maximized
-                        sw = max(ext.x + ext.width, 1366)
-                        sh = max(ext.y + ext.height, 768)
+                        sw = max(ext.x + ext.width, ATSPI_MIN_SCREEN_WIDTH)
+                        sh = max(ext.y + ext.height, ATSPI_MIN_SCREEN_HEIGHT)
                         px = int(nx * sw)
                         py = int(ny * sh)
                         cur = win
@@ -318,21 +306,18 @@ def _tap_editable_loop() -> None:
         if not raw or raw == last_raw:
             continue
         last_raw = raw
-        parts = raw.split()
-        if len(parts) < 5 or parts[0] != "tap":
+        tap = parse_tap(raw)
+        if tap is None:
             continue
-        try:
-            nx = float(parts[1])
-            ny = float(parts[2])
-        except ValueError:
-            continue
-        seq = parts[4]
-        app = parts[5] if len(parts) >= 6 else ""
+        nx = tap.nx
+        ny = tap.ny
+        seq = tap.seq
+        app = tap.app
         if "chrome" in app.lower() or "chromium" in app.lower():
             continue
         time.sleep(0.10)
         editable = _atspi_check_focused_or_point(app, nx, ny)
-        _atomic_write(EDITABLE_FILE, f"{seq} {1 if editable else 0} {app}\n")
+        _atomic_write(EDITABLE_FILE, format_editable(seq, editable, app))
 
 
 def _start_tap_editable_watcher() -> None:
@@ -347,7 +332,7 @@ class _BridgeHandler(http.server.BaseHTTPRequestHandler):
         origin = self.headers.get("Origin", "")
         if origin and not origin.startswith("chrome-extension://"):
             return False
-        provided = self.headers.get("X-Pen-Helper-Token", "")
+        provided = self.headers.get(BRIDGE_TOKEN_HEADER, "")
         if not _bridge_token or not provided:
             return False
         return hmac.compare_digest(provided, _bridge_token)
@@ -362,7 +347,7 @@ class _BridgeHandler(http.server.BaseHTTPRequestHandler):
             return
 
         parsed = urlsplit(self.path)
-        if parsed.path == "/gesture":
+        if parsed.path == ROUTE_GESTURE:
             query = parse_qs(parsed.query)
             after = query.get("after", [None])[0]
             _gesture_poll_begin()
@@ -382,21 +367,21 @@ class _BridgeHandler(http.server.BaseHTTPRequestHandler):
                 pass
             return
 
-        if self.path == "/chrome-active":
+        if self.path == ROUTE_CHROME_ACTIVE:
             _last_chrome_ping = time.monotonic()
             send_daemon("CHROME_EXT 1")
-        elif self.path == "/open-pad":
+        elif self.path == ROUTE_OPEN_PAD:
             try:
                 subprocess.Popen(
-                    ["/usr/local/bin/pen-handwriting-pad"],
+                    [HANDWRITING_PAD_BIN],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
-            except Exception:
-                pass
-        elif self.path == "/paste":
+            except Exception as exc:
+                log.warning("Could not open handwriting pad: %s", exc)
+        elif self.path == ROUTE_PASTE:
             send_daemon("PASTE")
-        elif self.path == "/copy":
+        elif self.path == ROUTE_COPY:
             send_daemon("COPY")
         self.send_response(200)
         self.send_header("Content-Length", "2")
@@ -428,7 +413,7 @@ def _gesture_response(after: Optional[str], wait: float = 20.0) -> dict:
     events = data.get("events", [])
     ids = [e.get("id") for e in events]
     if after in ids:
-        events = events[ids.index(after) + 1:]
+        events = events[ids.index(after) + 1 :]
     now = time.time()
     events = [e for e in events if isinstance(e.get("ts"), (int, float)) and -1 <= now - e["ts"] <= 3.0]
     return {"cursor": data.get("cursor", "start"), "events": events}
@@ -436,10 +421,11 @@ def _gesture_response(after: Optional[str], wait: float = 20.0) -> dict:
 
 def _start_bridge() -> None:
     try:
-        srv = http.server.ThreadingHTTPServer(("127.0.0.1", BRIDGE_PORT), _BridgeHandler)
+        srv = http.server.ThreadingHTTPServer((BRIDGE_HOST, BRIDGE_PORT), _BridgeHandler)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
-    except OSError:
-        pass
+    except OSError as exc:
+        # Keep the previous outcome: the watcher continues without the bridge.
+        log.warning("Chrome bridge failed to start on %s:%s: %s", BRIDGE_HOST, BRIDGE_PORT, exc)
 
 
 def _matches(text: str, names: Tuple[str, ...]) -> Optional[str]:
@@ -456,7 +442,7 @@ def _read_extension_focus() -> Optional[Tuple[str, str]]:
         if time.time() - st.st_mtime > 86400:
             return None
         with open(FOCUS_FILE, "r", encoding="utf-8", errors="replace") as f:
-            line = f.readline().strip()
+            line = parse_focus(f.read()) or ""
     except OSError:
         return None
     if not line:
@@ -533,7 +519,7 @@ def main() -> None:
             except ValueError:
                 pass
         if eff_mode != last_mode_written:
-            _atomic_write(MODE_FILE, eff_mode + "\n")
+            _atomic_write(MODE_FILE, format_mode(eff_mode))
             last_mode_written = eff_mode
 
         time.sleep(0.5)

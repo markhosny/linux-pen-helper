@@ -1,0 +1,120 @@
+.wrap {
+  box-sizing: border-box;
+  max-height: 40vh;
+  overflow: hidden;
+  background: rgba(24, 26, 32, 0.96);
+  backdrop-filter: blur(10px);
+  color: #f3f4f6;
+  padding: 8px 10px 10px;
+  box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.38);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.wrap,
+.bar,
+.row {
+  direction: ltr !important;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  touch-action: none;
+}
+
+.wrap.floating .bar {
+  cursor: grab;
+}
+
+.keys {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.wrap.compact .keys {
+  display: none;
+}
+
+.wrap.floating {
+  width: min(560px, 92vw);
+  border-radius: 14px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+
+.title {
+  font-size: 17px;
+  color: #9ca3af;
+  margin-right: auto;
+}
+
+.row {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  margin-bottom: 5px;
+}
+
+button {
+  border: none;
+  border-radius: 8px;
+  background: #2f3340;
+  color: #fff;
+  font-size: 26px;
+  font-weight: 500;
+  height: var(--pen-key-h, 56px);
+  min-width: 0;
+  flex: 1 1 0;
+  max-width: 120px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+}
+
+button:active {
+  background: #4b5563;
+  transform: scale(0.97);
+}
+
+button.fn {
+  background: #3b4254;
+  font-size: 21px;
+  flex: 1.4 1 0;
+  max-width: 165px;
+}
+
+button.fn.active {
+  background: #2563eb;
+}
+
+button.space {
+  flex: 4.5 1 0;
+  max-width: 540px;
+  font-size: 21px;
+}
+
+button.enter {
+  background: #2563eb;
+  flex: 1.8 1 0;
+  max-width: 195px;
+  font-size: 21px;
+}
+
+button.topbtn {
+  height: 42px;
+  flex: 0 0 auto;
+  max-width: none;
+  font-size: 17px;
+  padding: 0 10px;
+  background: #374151;
+}

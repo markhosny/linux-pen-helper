@@ -109,18 +109,18 @@ Choose **EN** or **عربي** and write. Recognition starts shortly after you li
 
 ## Before and after
 
-| Task | Before | With Linux Pen Helper |
-| --- | --- | --- |
-| Drag the pen across a page | Selects text, like a mouse | Scrolls or pans, like a finger |
-| Tap | Mouse-style click | Touch tap |
-| Select several words in Chrome | Mouse-style dragging or touch handles | Start a sideways drag; Copy appears on release |
-| Copy from a filled Chrome text box | Select the text first | Long press, then copy the whole box or the selection |
-| Paste in Chrome | Open a context menu | Long press or double-tap in a text box, then tap Paste |
-| Correct a mistake without an eraser | Select and delete characters | Scribble over editable text in Chrome or in the handwriting pad |
-| Type without a physical keyboard | On-screen keyboard often missing, especially in Chrome and Electron apps | System keyboard for desktop apps and Chrome's address bar; dedicated keyboard for Chrome web pages |
-| See a field behind the keyboard | Keyboard may cover the field | Scroll or temporarily lift the field in Chrome; float or minimize either keyboard |
-| Switch to a drawing app | Use the same pen behavior everywhere | Auto mode switches to pressure-sensitive Write mode |
-| Handwrite a sentence | Use a separate handwriting tool | English and Arabic handwriting pad |
+| Task                                | Before                                                                   | With Linux Pen Helper                                                                              |
+| ----------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Drag the pen across a page          | Selects text, like a mouse                                               | Scrolls or pans, like a finger                                                                     |
+| Tap                                 | Mouse-style click                                                        | Touch tap                                                                                          |
+| Select several words in Chrome      | Mouse-style dragging or touch handles                                    | Start a sideways drag; Copy appears on release                                                     |
+| Copy from a filled Chrome text box  | Select the text first                                                    | Long press, then copy the whole box or the selection                                               |
+| Paste in Chrome                     | Open a context menu                                                      | Long press or double-tap in a text box, then tap Paste                                             |
+| Correct a mistake without an eraser | Select and delete characters                                             | Scribble over editable text in Chrome or in the handwriting pad                                    |
+| Type without a physical keyboard    | On-screen keyboard often missing, especially in Chrome and Electron apps | System keyboard for desktop apps and Chrome's address bar; dedicated keyboard for Chrome web pages |
+| See a field behind the keyboard     | Keyboard may cover the field                                             | Scroll or temporarily lift the field in Chrome; float or minimize either keyboard                  |
+| Switch to a drawing app             | Use the same pen behavior everywhere                                     | Auto mode switches to pressure-sensitive Write mode                                                |
+| Handwrite a sentence                | Use a separate handwriting tool                                          | English and Arabic handwriting pad                                                                 |
 
 ## Architecture
 
@@ -149,28 +149,29 @@ flowchart TD
 
 ### Project layout
 
-| Path | Contents |
-| --- | --- |
-| `src/` | System service, gesture state machine, Linux input layer, user service, controls, and handwriting pad |
-| `gnome-extension/` | GNOME Shell extension for focus tracking, mode menu, and system keyboard |
-| `chrome-extension/` | Chrome Manifest V3 extension |
-| `chrome-install/` | Local Chrome extension packager, update server, and change watcher |
-| `systemd/` | System and user service definitions |
-| `desktop/` | Application launcher entries |
-| `tests/` | Python unit tests and JavaScript simulation tests |
-| `get.sh` | One-line installer that downloads and verifies the release package |
-| `docs/images/` | Banner and screenshots rendered with sample content |
+| Path                  | Contents                                                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/`                | System service, gesture state machine, Linux input layer, user service, controls, handwriting pad, and shared config/protocol helpers |
+| `gnome-extension/`    | GNOME Shell extension for focus tracking, mode menu, and system keyboard                                                              |
+| `chrome-extension/`   | Chrome Manifest V3 extension                                                                                                          |
+| `chrome-install/`     | Local Chrome extension packager, update server, and change watcher                                                                    |
+| `systemd/`            | System and user service definitions                                                                                                   |
+| `desktop/`            | Application launcher entries                                                                                                          |
+| `tests/`              | Python unit tests and JavaScript simulation tests                                                                                     |
+| `docs/DEVELOPMENT.md` | Architecture and the runtime-file, socket, and bridge protocols                                                                       |
+| `get.sh`              | One-line installer that downloads and verifies the release package                                                                    |
+| `docs/images/`        | Banner and screenshots rendered with sample content                                                                                   |
 
 ## Compatibility
 
-| Environment | Status |
-| --- | --- |
-| Linux with GNOME 46 on Wayland | Designed target |
-| Zorin OS 18.1 | Tested on a Lenovo ThinkPad 11e Yoga Gen 6 |
-| Ubuntu 24.04 with GNOME on Wayland | Same GNOME 46 version, but untested |
-| Other GNOME versions | Not declared as supported by the GNOME extension |
-| KDE Plasma and other desktops | Not supported |
-| X11 sessions | Not supported |
+| Environment                        | Status                                           |
+| ---------------------------------- | ------------------------------------------------ |
+| Linux with GNOME 46 on Wayland     | Designed target                                  |
+| Zorin OS 18.1                      | Tested on a Lenovo ThinkPad 11e Yoga Gen 6       |
+| Ubuntu 24.04 with GNOME on Wayland | Same GNOME 46 version, but untested              |
+| Other GNOME versions               | Not declared as supported by the GNOME extension |
+| KDE Plasma and other desktops      | Not supported                                    |
+| X11 sessions                       | Not supported                                    |
 
 Requirements:
 
@@ -196,7 +197,7 @@ If curl is not installed, use wget instead:
 wget -qO- https://raw.githubusercontent.com/markhosny/linux-pen-helper/main/get.sh | bash
 ```
 
-The script checks that the computer runs Linux with GNOME 46 on Wayland and uses apt, then downloads the [version 1.0.1 release package](https://github.com/markhosny/linux-pen-helper/releases/tag/v1.0.1) using curl (or wget, if needed). It checks the package's SHA-256 checksum (a fingerprint of the file) against the value stored in the script, extracts it to `~/.local/share/linux-pen-helper/linux-pen-helper-1.0.1/`, and runs the installer from there. The installer asks for administrator approval.
+The script checks that the computer runs Linux with GNOME 46 on Wayland and uses apt, then downloads the [version 1.1.0 release package](https://github.com/markhosny/linux-pen-helper/releases/tag/v1.1.0) using curl (or wget, if needed). It checks the package's SHA-256 checksum (a fingerprint of the file) against the value stored in the script, extracts it to `~/.local/share/linux-pen-helper/linux-pen-helper-1.1.0/`, and runs the installer from there. The installer asks for administrator approval.
 
 If the check stops the script but you are sure the computer is supported, you can skip that check:
 
@@ -215,27 +216,27 @@ wget -qO- https://raw.githubusercontent.com/markhosny/linux-pen-helper/main/get.
 Download the release package and its checksum file with curl:
 
 ```bash
-curl -fLO https://github.com/markhosny/linux-pen-helper/releases/download/v1.0.1/linux-pen-helper-1.0.1.tar.gz
-curl -fLO https://github.com/markhosny/linux-pen-helper/releases/download/v1.0.1/linux-pen-helper-1.0.1.tar.gz.sha256
+curl -fLO https://github.com/markhosny/linux-pen-helper/releases/download/v1.1.0/linux-pen-helper-1.1.0.tar.gz
+curl -fLO https://github.com/markhosny/linux-pen-helper/releases/download/v1.1.0/linux-pen-helper-1.1.0.tar.gz.sha256
 ```
 
 Or download both files with wget:
 
 ```bash
-wget https://github.com/markhosny/linux-pen-helper/releases/download/v1.0.1/linux-pen-helper-1.0.1.tar.gz
-wget https://github.com/markhosny/linux-pen-helper/releases/download/v1.0.1/linux-pen-helper-1.0.1.tar.gz.sha256
+wget https://github.com/markhosny/linux-pen-helper/releases/download/v1.1.0/linux-pen-helper-1.1.0.tar.gz
+wget https://github.com/markhosny/linux-pen-helper/releases/download/v1.1.0/linux-pen-helper-1.1.0.tar.gz.sha256
 ```
 
 Then verify the package and install it:
 
 ```bash
-sha256sum -c linux-pen-helper-1.0.1.tar.gz.sha256
-tar -xzf linux-pen-helper-1.0.1.tar.gz
-cd linux-pen-helper-1.0.1
+sha256sum -c linux-pen-helper-1.1.0.tar.gz.sha256
+tar -xzf linux-pen-helper-1.1.0.tar.gz
+cd linux-pen-helper-1.1.0
 ./install.sh
 ```
 
-The `sha256sum -c` line should print `linux-pen-helper-1.0.1.tar.gz: OK`. You can also download both files from the [Releases page](https://github.com/markhosny/linux-pen-helper/releases) in a browser.
+The `sha256sum -c` line should print `linux-pen-helper-1.1.0.tar.gz: OK`. You can also download both files from the [Releases page](https://github.com/markhosny/linux-pen-helper/releases) in a browser.
 
 ### From a git clone
 
@@ -295,15 +296,15 @@ pen-helper-ctl toggle
 pen-helper-ctl gui
 ```
 
-| Pen action in Browse mode | Chrome web pages | Other applications |
-| --- | --- | --- |
-| Tap | Click; opens the keyboard if it lands in a text field | Click; opens the system keyboard if a text field is detected |
-| Drag vertically | Scroll | Scroll |
-| Drag sideways | Select text | Scroll or pan |
-| Long press (0.5 s) | Show Copy or the editing toolbar | Open the context menu |
-| Double-tap in a text box | Show Paste | Application's normal behavior |
-| Quick sideways scribble | Erase text in an editable field | Not available |
-| Side button | Right-click | Right-click |
+| Pen action in Browse mode | Chrome web pages                                      | Other applications                                           |
+| ------------------------- | ----------------------------------------------------- | ------------------------------------------------------------ |
+| Tap                       | Click; opens the keyboard if it lands in a text field | Click; opens the system keyboard if a text field is detected |
+| Drag vertically           | Scroll                                                | Scroll                                                       |
+| Drag sideways             | Select text                                           | Scroll or pan                                                |
+| Long press (0.5 s)        | Show Copy or the editing toolbar                      | Open the context menu                                        |
+| Double-tap in a text box  | Show Paste                                            | Application's normal behavior                                |
+| Quick sideways scribble   | Erase text in an editable field                       | Not available                                                |
+| Side button               | Right-click                                           | Right-click                                                  |
 
 To write by hand, place the cursor in a text field, open **Pen Handwriting Pad**, choose a language, write, and tap **Insert**.
 
@@ -355,14 +356,15 @@ Or run each suite separately:
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v
-node tests/sim_extension.mjs
-node tests/test_chrome_content.mjs
+node --test tests/test_gnome_keyboard.mjs
+node --test tests/test_chrome_content.mjs
 ```
 
-- The Python tests cover pen gestures, watcher and accessibility behavior, and handwriting recognition. The two online handwriting tests contact Google Input Tools and need an internet connection.
-- `tests/sim_extension.mjs` simulates the GNOME Shell environment and has no extra dependencies.
+- The Python tests cover pen gestures, watcher and accessibility behavior, handwriting recognition, and the runtime-file and socket message formats. Online handwriting calls are mocked, so the suite does not need the network.
+- `tests/test_gnome_keyboard.mjs` loads the GNOME extension modules against a simulated Shell environment and has no extra dependencies.
 - `tests/test_chrome_content.mjs` needs **jsdom**. The combined runner skips this suite if jsdom is missing; all other suites still run.
 - The combined runner also checks the JavaScript syntax and the syntax of the install, uninstall, and one-line installer scripts.
+- `./run-lint.sh` runs Ruff, ESLint, Prettier, and ShellCheck after `npm install` and installing those tools.
 
 ## Privacy
 

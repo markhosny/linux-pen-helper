@@ -4,6 +4,9 @@ set -euo pipefail
 
 SRC_DIR="$(cd "$(dirname "$0")" && pwd)"
 UUID="pen-helper-focus@pen-helper"
+LIBEXEC_DIR="/usr/local/libexec/pen-helper"
+CHROME_SOURCE_DIRNAME="Documents/Pen-Chrome-Helper"
+UPDATE_PORT=47892
 
 if [[ "$(id -u)" -ne 0 ]]; then
   TARGET_USER="${SUDO_USER:-${USER:-$(id -un)}}"
@@ -35,6 +38,13 @@ as_user() {
   su - "$TARGET_USER" -c "export XDG_RUNTIME_DIR=/run/user/$uid; $*"
 }
 
+install_owned() {
+  local mode="$1"
+  local src="$2"
+  local dest="$3"
+  install -m "$mode" -o "$TARGET_USER" -g "$TARGET_GROUP" "$src" "$dest"
+}
+
 echo "[1/8] Installing packages used by the handwriting pad and Chrome extension..."
 if command -v apt-get >/dev/null 2>&1; then
   missing=()
@@ -48,11 +58,16 @@ if command -v apt-get >/dev/null 2>&1; then
 fi
 
 echo "[2/8] Installing the pen daemon, handwriting pad, and controls..."
-install -d -m 0755 /usr/local/libexec/pen-helper
-for f in uinput_evdev.py pen_helper_core.py handwriting_recognizer.py pen_helper_daemon.py pen_helper_watcher.py; do
-  install -m 0644 "$SRC_DIR/src/$f" "/usr/local/libexec/pen-helper/$f"
+install -d -m 0755 "$LIBEXEC_DIR"
+# Shared modules plus the daemon and watcher. CLI tools stay in /usr/local/bin.
+for f in "$SRC_DIR"/src/*.py; do
+  base="$(basename "$f")"
+  case "$base" in
+    pen_helper_ctl.py|pen_handwriting_pad.py) continue ;;
+  esac
+  install -m 0644 "$f" "$LIBEXEC_DIR/$base"
 done
-chmod 0755 /usr/local/libexec/pen-helper/pen_helper_daemon.py /usr/local/libexec/pen-helper/pen_helper_watcher.py
+chmod 0755 "$LIBEXEC_DIR/pen_helper_daemon.py" "$LIBEXEC_DIR/pen_helper_watcher.py"
 install -m 0755 "$SRC_DIR/src/pen_helper_ctl.py" /usr/local/bin/pen-helper-ctl
 install -m 0755 "$SRC_DIR/src/pen_handwriting_pad.py" /usr/local/bin/pen-handwriting-pad
 install -m 0755 "$SRC_DIR/uninstall.sh" /usr/local/bin/pen-helper-uninstall
@@ -80,23 +95,29 @@ chmod 0600 "$TOKEN_PATH"
 echo "[5/8] Installing the GNOME extension and user services..."
 EXT_DIR="$TARGET_HOME/.local/share/gnome-shell/extensions/$UUID"
 install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$EXT_DIR"
-install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$SRC_DIR/gnome-extension/extension.js" "$EXT_DIR/extension.js"
-install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$SRC_DIR/gnome-extension/metadata.json" "$EXT_DIR/metadata.json"
+for f in "$SRC_DIR"/gnome-extension/*; do
+  install_owned 0644 "$f" "$EXT_DIR/$(basename "$f")"
+done
 
 install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.config/systemd/user"
-install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$SRC_DIR/systemd/pen-helper-watcher.service" "$TARGET_HOME/.config/systemd/user/pen-helper-watcher.service"
-install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$SRC_DIR/systemd/pen-chrome-ext-server.service" "$TARGET_HOME/.config/systemd/user/pen-chrome-ext-server.service"
-install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$SRC_DIR/systemd/pen-chrome-ext-watch.service" "$TARGET_HOME/.config/systemd/user/pen-chrome-ext-watch.service"
+install_owned 0644 "$SRC_DIR/systemd/pen-helper-watcher.service" "$TARGET_HOME/.config/systemd/user/pen-helper-watcher.service"
+install_owned 0644 "$SRC_DIR/systemd/pen-chrome-ext-server.service" "$TARGET_HOME/.config/systemd/user/pen-chrome-ext-server.service"
+install_owned 0644 "$SRC_DIR/systemd/pen-chrome-ext-watch.service" "$TARGET_HOME/.config/systemd/user/pen-chrome-ext-watch.service"
 
 echo "[6/8] Preparing the Chrome extension and its local update server..."
-CHROME_SRC="$TARGET_HOME/Documents/Pen-Chrome-Helper"
+CHROME_SRC="$TARGET_HOME/$CHROME_SOURCE_DIRNAME"
 INSTALLER_DIR="$TARGET_HOME/.local/share/pen-helper-installer/chrome-install"
 install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$CHROME_SRC" "$INSTALLER_DIR"
-install -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$SRC_DIR/chrome-install/pen-chrome-ext-pack" "$INSTALLER_DIR/pen-chrome-ext-pack"
-install -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$SRC_DIR/chrome-install/pen-chrome-ext-server" "$INSTALLER_DIR/pen-chrome-ext-server"
-install -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$SRC_DIR/chrome-install/pen-chrome-ext-watch" "$INSTALLER_DIR/pen-chrome-ext-watch"
-install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$SRC_DIR/chrome-extension/manifest.json" "$CHROME_SRC/manifest.json"
-install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$SRC_DIR/chrome-extension/content.js" "$CHROME_SRC/content.js"
+install_owned 0755 "$SRC_DIR/chrome-install/pen-chrome-ext-pack" "$INSTALLER_DIR/pen-chrome-ext-pack"
+install_owned 0755 "$SRC_DIR/chrome-install/pen-chrome-ext-server" "$INSTALLER_DIR/pen-chrome-ext-server"
+install_owned 0755 "$SRC_DIR/chrome-install/pen-chrome-ext-watch" "$INSTALLER_DIR/pen-chrome-ext-watch"
+for f in "$SRC_DIR"/chrome-extension/*; do
+  base="$(basename "$f")"
+  if [[ "$base" == "background.js" ]]; then
+    continue
+  fi
+  install_owned 0644 "$f" "$CHROME_SRC/$base"
+done
 python3 - "$SRC_DIR/chrome-extension/background.js" "$CHROME_SRC/background.js" "$TOKEN_PATH" << 'PY'
 import sys
 src, dest, token_path = sys.argv[1:]
@@ -107,18 +128,18 @@ PY
 chown "$TARGET_USER:$TARGET_GROUP" "$CHROME_SRC/background.js"
 chmod 0600 "$CHROME_SRC/background.js"
 
-as_user "python3 '$INSTALLER_DIR/pen-chrome-ext-pack'"
+as_user "python3 '$INSTALLER_DIR/pen-chrome-ext-pack' --install"
 EID="$(as_user "python3 -c 'import json,os; print(json.load(open(os.path.expanduser(\"~/.config/pen-helper/chrome-ext/state.json\")))[\"id\"])'")"
 install -d -m 0755 /etc/opt/chrome/policies/managed
 cat > /etc/opt/chrome/policies/managed/pen-helper-extension.json << POLICY
 {
   "ExtensionInstallForcelist": [
-    "$EID;http://127.0.0.1:47892/updates.xml"
+    "$EID;http://127.0.0.1:${UPDATE_PORT}/updates.xml"
   ],
   "ExtensionSettings": {
     "$EID": {
       "installation_mode": "force_installed",
-      "update_url": "http://127.0.0.1:47892/updates.xml",
+      "update_url": "http://127.0.0.1:${UPDATE_PORT}/updates.xml",
       "override_update_url": true
     }
   }

@@ -1,29 +1,37 @@
 {
   "manifest_version": 3,
   "name": "Pen Keyboard & Smart Copy/Paste",
-  "version": "1.0.10",
+  "version": "1.1.0",
   "description": "Opens a pen-friendly English/Arabic on-screen keyboard on pen taps in Chrome inputs, and handles smart long-press Copy/Paste without opening the right-click menu.",
-  "permissions": [
-    "clipboardRead",
-    "clipboardWrite",
-    "alarms"
-  ],
-  "host_permissions": [
-    "http://127.0.0.1/*"
-  ],
+  "permissions": ["clipboardRead", "clipboardWrite", "alarms"],
+  "host_permissions": ["http://127.0.0.1/*"],
   "background": {
     "service_worker": "background.js"
   },
   "content_scripts": [
     {
-      "matches": [
-        "<all_urls>"
-      ],
+      "matches": ["<all_urls>"],
       "js": [
+        "namespace.js",
+        "constants.js",
+        "state.js",
+        "css.js",
+        "editable.js",
+        "clipboard.js",
+        "action-bar.js",
+        "text-edit.js",
+        "keyboard.js",
+        "gestures.js",
         "content.js"
       ],
       "all_frames": true,
       "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["action-bar.css", "keyboard.css", "toast.css"],
+      "matches": ["<all_urls>"]
     }
   ],
   "update_url": "http://127.0.0.1:47892/updates.xml"

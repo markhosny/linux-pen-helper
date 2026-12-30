@@ -17,13 +17,13 @@ run() {
 run python3 -m unittest discover -s tests -v
 
 if command -v node >/dev/null 2>&1; then
-  run node tests/sim_extension.mjs
+  run node --test tests/test_gnome_keyboard.mjs
   if node --input-type=module -e "import('jsdom').catch(() => process.exit(1))" >/dev/null 2>&1; then
-    run node tests/test_chrome_content.mjs
+    run node --test tests/test_chrome_content.mjs
   else
     echo "SKIPPED: Chrome content-script tests (optional jsdom is not installed; run npm install)."
   fi
-  for f in chrome-extension/*.js gnome-extension/extension.js; do
+  for f in chrome-extension/*.js gnome-extension/*.js; do
     run node --check "$f"
   done
 else

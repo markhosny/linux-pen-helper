@@ -1,9 +1,7 @@
 {
   "uuid": "pen-helper-focus@pen-helper",
   "name": "Linux Pen Helper",
-  "description": "Reports the focused app for automatic pen mode switching and adds a panel toggle.",
-  "shell-version": [
-    "46"
-  ],
+  "description": "Tracks the focused app for automatic pen mode switching, adds the Pen Mode menu, and opens the system keyboard for pen taps in text fields.",
+  "shell-version": ["46"],
   "version": 1
 }

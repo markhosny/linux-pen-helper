@@ -4,34 +4,41 @@
 from __future__ import annotations
 
 import os
-import socket
 import sys
 import threading
 import time
 from typing import List, Optional, Tuple
 
-sys.path.insert(0, "/usr/local/libexec/pen-helper")
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _candidate in (_HERE, os.path.join(_HERE, "src"), "/usr/local/libexec/pen-helper"):
+    if os.path.isfile(os.path.join(_candidate, "pen_helper_client.py")):
+        if _candidate not in sys.path:
+            sys.path.insert(0, _candidate)
+        break
 
-import gi
+import gi  # noqa: E402
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
-from handwriting_recognizer import RecognitionResult, Stroke, recognize
+from handwriting_recognizer import RecognitionResult, Stroke, recognize  # noqa: E402
+from pen_helper_client import query_daemon  # noqa: E402
 
-SOCK_PATH = "/run/pen-helper/control.sock"
+# Scratch-to-erase on the pad canvas. These stay independent of the daemon
+# tracker because the pad sees widget pixels, not tablet device units.
+PAD_SCRATCH_MIN_POINTS = 6
+PAD_SCRATCH_MIN_WIDTH = 40
+PAD_SCRATCH_MAX_HEIGHT = 95
+PAD_SCRATCH_LEG = 16
+PAD_SCRATCH_MIN_REVERSALS = 3
+PAD_POINT_MIN_DELTA = 1.5
+PAD_RECOGNIZE_DELAY_MS = 700
+PAD_INSERT_PASTE_DELAY_MS = 240
 
 
 def _send_daemon(cmd: str) -> None:
-    try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-            s.settimeout(0.4)
-            s.connect(SOCK_PATH)
-            s.sendall((cmd + "\n").encode("utf-8"))
-            s.recv(256)
-    except OSError:
-        pass
+    query_daemon(cmd, timeout=0.4, recv_bytes=256)
 
 
 class HandwritingPadWindow(Gtk.ApplicationWindow):
@@ -40,7 +47,7 @@ class HandwritingPadWindow(Gtk.ApplicationWindow):
         self.set_title("Pen Handwriting Pad")
         self.set_default_size(700, 320)
 
-        self.lang = "en"       # "en" | "ar"
+        self.lang = "en"  # "en" | "ar"
         self.engine_mode = "auto"  # "auto" (Google + offline fallback) | "offline"
         self.strokes: List[Stroke] = []
         self.current_stroke: Optional[Stroke] = None
@@ -206,40 +213,41 @@ class HandwritingPadWindow(Gtk.ApplicationWindow):
             return
         x, y = sx + dx, sy + dy
         last_x, last_y, _ = self.current_stroke[-1]
-        if abs(x - last_x) + abs(y - last_y) >= 1.5:
+        if abs(x - last_x) + abs(y - last_y) >= PAD_POINT_MIN_DELTA:
             self.current_stroke.append((x, y, max(0, self._now_ms() - self.t0_ms)))
             self.canvas.queue_draw()
 
     def _is_scratch_stroke(self, st: Stroke) -> bool:
-        if len(st) < 6:
+        # Pad scratch uses pixel thresholds, unlike the daemon's device-unit tracker.
+        if len(st) < PAD_SCRATCH_MIN_POINTS:
             return False
         xs = [p[0] for p in st]
         ys = [p[1] for p in st]
-        if (max(xs) - min(xs)) < 40 or (max(ys) - min(ys)) > 95:
+        if (max(xs) - min(xs)) < PAD_SCRATCH_MIN_WIDTH or (max(ys) - min(ys)) > PAD_SCRATCH_MAX_HEIGHT:
             return False
         direction = 0
         extreme_x = xs[0]
         reversals = 0
         for x in xs[1:]:
             if direction == 0:
-                if abs(x - extreme_x) >= 16:
+                if abs(x - extreme_x) >= PAD_SCRATCH_LEG:
                     direction = 1 if x > extreme_x else -1
                     extreme_x = x
             elif direction > 0:
                 if x > extreme_x:
                     extreme_x = x
-                elif extreme_x - x >= 16:
+                elif extreme_x - x >= PAD_SCRATCH_LEG:
                     direction = -1
                     reversals += 1
                     extreme_x = x
             else:
                 if x < extreme_x:
                     extreme_x = x
-                elif x - extreme_x >= 16:
+                elif x - extreme_x >= PAD_SCRATCH_LEG:
                     direction = 1
                     reversals += 1
                     extreme_x = x
-        return reversals >= 3
+        return reversals >= PAD_SCRATCH_MIN_REVERSALS
 
     def _on_undo(self, *_args) -> None:
         if not self.undo_stack:
@@ -281,7 +289,7 @@ class HandwritingPadWindow(Gtk.ApplicationWindow):
         self.canvas.queue_draw()
         if self.rec_timer_id is not None:
             GLib.source_remove(self.rec_timer_id)
-        self.rec_timer_id = GLib.timeout_add(700, self._trigger_recognition)
+        self.rec_timer_id = GLib.timeout_add(PAD_RECOGNIZE_DELAY_MS, self._trigger_recognition)
 
     def _trigger_recognition(self) -> bool:
         self.rec_timer_id = None
@@ -340,7 +348,7 @@ class HandwritingPadWindow(Gtk.ApplicationWindow):
     def _replace_last_word(self, word: str) -> None:
         cur = self.entry.get_text()
         if self.last_committed_len > 0 and len(cur) >= self.last_committed_len:
-            base = cur[:-self.last_committed_len]
+            base = cur[: -self.last_committed_len]
         else:
             base = cur
         sep = " " if base and not base.endswith(" ") else ""
@@ -394,7 +402,7 @@ class HandwritingPadWindow(Gtk.ApplicationWindow):
         _send_daemon("APP browse")
         self.minimize()
         cmd = "PASTE_ENTER" if press_enter else "PASTE"
-        GLib.timeout_add(240, lambda: (_send_daemon(cmd), False)[1])
+        GLib.timeout_add(PAD_INSERT_PASTE_DELAY_MS, lambda: (_send_daemon(cmd), False)[1])
 
     def _draw_canvas(self, _area: Gtk.DrawingArea, cr, width: int, height: int) -> None:
         # Clean notepad paper background
@@ -413,7 +421,7 @@ class HandwritingPadWindow(Gtk.ApplicationWindow):
         # Ink strokes
         cr.set_source_rgb(0.08, 0.12, 0.22)
         cr.set_line_width(3.2)
-        cr.set_line_cap(1)   # CAIRO_LINE_CAP_ROUND
+        cr.set_line_cap(1)  # CAIRO_LINE_CAP_ROUND
         cr.set_line_join(1)  # CAIRO_LINE_JOIN_ROUND
         for st in self.strokes:
             if not st:

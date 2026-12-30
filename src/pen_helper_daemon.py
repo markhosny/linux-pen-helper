@@ -17,7 +17,10 @@ import threading
 import time
 from typing import Dict, List, Optional
 
-from pen_helper_core import Event, KEY_LEFTCTRL, PenStateMachine
+from pen_helper_config import CONTROL_SOCKET, GESTURE_PATH, TAP_FILE_NAME
+from pen_helper_core import KEY_LEFTCTRL, Event, PenStateMachine
+from pen_helper_io import atomic_write
+from pen_helper_protocol import format_tap
 from uinput_evdev import (
     ABS_MT_POSITION_X,
     ABS_MT_POSITION_Y,
@@ -25,7 +28,6 @@ from uinput_evdev import (
     ABS_MT_TRACKING_ID,
     ABS_X,
     ABS_Y,
-    AbsInfo,
     BTN_LEFT,
     BTN_MIDDLE,
     BTN_RIGHT,
@@ -34,9 +36,10 @@ from uinput_evdev import (
     EV_ABS,
     EV_KEY,
     EV_SYN,
-    EvdevDevice,
     INPUT_PROP_DIRECT,
     SYN_REPORT,
+    AbsInfo,
+    EvdevDevice,
     UinputDevice,
     find_stylus_device,
 )
@@ -75,8 +78,8 @@ class UinputSink:
         for dev in (self.touch, self.stylus, self.pointer):
             try:
                 dev.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                log.debug("virtual device close failed: %s", exc)
 
 
 def create_virtual_keyboard() -> UinputDevice:
@@ -218,12 +221,10 @@ class ControlServer:
             finally:
                 try:
                     conn.close()
-                except Exception:
-                    pass
+                except Exception as close_exc:
+                    log.debug("control socket close failed: %s", close_exc)
 
-    def _process_cmd(
-        self, raw: str, sm: Optional[PenStateMachine], state_cache: Dict[str, str]
-    ) -> Dict[str, str]:
+    def _process_cmd(self, raw: str, sm: Optional[PenStateMachine], state_cache: Dict[str, str]) -> Dict[str, str]:
         parts = raw.split(None, 2)
         cmd = parts[0].upper() if parts else "GET"
 
@@ -274,13 +275,12 @@ class ControlServer:
     def close(self) -> None:
         try:
             self.sock.close()
-        except Exception:
-            pass
+        except Exception as exc:
+            log.debug("control server close failed: %s", exc)
         try:
             os.unlink(self.sock_path)
         except OSError:
             pass
-
 
 
 def _first_session_uid() -> int:
@@ -294,6 +294,7 @@ def _first_session_uid() -> int:
 def _make_tap_writer(sm: PenStateMachine, group_name: str):
     """Record quick pen taps so the GNOME extension can open the OSK on Chrome's address bar."""
     import pwd
+
     uid = -1
     if group_name:
         try:
@@ -302,7 +303,7 @@ def _make_tap_writer(sm: PenStateMachine, group_name: str):
             uid = -1
     if uid < 0:
         uid = _first_session_uid()
-    path = f"/run/user/{uid}/pen-helper-tap" if uid >= 0 else ""
+    path = f"/run/user/{uid}/{TAP_FILE_NAME}" if uid >= 0 else ""
     seq = {"n": 0}
 
     def _write(x: int, y: int, focused_app: str, chrome_ext: bool) -> None:
@@ -311,23 +312,15 @@ def _make_tap_writer(sm: PenStateMachine, group_name: str):
         nx = (x - sm.abs_x.minimum) / span_x
         ny = (y - sm.abs_y.minimum) / span_y
         seq["n"] += 1
-        app = (focused_app or "").replace("\n", " ")[:60]
-        text = f"tap {nx:.5f} {ny:.5f} {1 if chrome_ext else 0} {seq['n']} {app}\n"
+        text = format_tap(nx, ny, chrome_ext, seq["n"], focused_app)
         if not path:
             return
-        tmp = path + ".tmp"
         try:
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(text)
-            os.chmod(tmp, 0o644)
-            os.replace(tmp, path)
+            atomic_write(path, text, mode=0o644)
         except OSError as exc:
             log.debug("tap report failed: %s", exc)
 
     return _write
-
-GESTURE_PATH = "/run/pen-helper/gestures.json"
 
 
 def _make_gesture_writer(group_name: str = ""):
@@ -341,17 +334,25 @@ def _make_gesture_writer(group_name: str = ""):
         item.update({"seq": seq, "id": f"{instance}-{seq}", "ts": time.time()})
         gestures.append(item)
         del gestures[:-20]
-        tmp = GESTURE_PATH + ".tmp"
+        payload = json.dumps({"cursor": item["id"], "events": gestures})
+        gid = None
+        mode = 0o644
         try:
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"cursor": item["id"], "events": gestures}, f)
-            try:
-                os.chown(tmp, 0, grp.getgrnam(group_name).gr_gid)
-                os.chmod(tmp, 0o640)
-            except (KeyError, PermissionError):
-                os.chmod(tmp, 0o644)
-            os.replace(tmp, GESTURE_PATH)
+            gid = grp.getgrnam(group_name).gr_gid
+            mode = 0o640
+        except KeyError:
+            gid = None
+        try:
+            atomic_write(GESTURE_PATH, payload, mode=mode, uid=0 if gid is not None else None, gid=gid)
         except OSError as exc:
+            # PermissionError on chown used to fall back to world-readable.
+            if gid is not None:
+                try:
+                    atomic_write(GESTURE_PATH, payload, mode=0o644)
+                    return
+                except OSError as fallback_exc:
+                    log.warning("Gesture report failed: %s", fallback_exc)
+                    return
             log.warning("Gesture report failed: %s", exc)
 
     return _write
@@ -363,7 +364,7 @@ _shared_gesture_writer = None
 def main() -> int:
     parser = argparse.ArgumentParser(description="Pen helper daemon for scrolling, editing, and handwriting")
     parser.add_argument("--device-name", default="", help="Optional stylus device name. Empty means auto-detect.")
-    parser.add_argument("--socket", default="/run/pen-helper/control.sock")
+    parser.add_argument("--socket", default=CONTROL_SOCKET)
     parser.add_argument("--group", default="")
     args = parser.parse_args()
     global _shared_gesture_writer
@@ -455,12 +456,12 @@ def main() -> int:
                 if sm is not None:
                     try:
                         sm.reset_all()
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        log.debug("state machine reset failed: %s", exc)
                 try:
                     stylus.close()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    log.debug("stylus close failed: %s", exc)
                 if sink is not None:
                     sink.close()
                 log.info("Released stylus and virtual devices")

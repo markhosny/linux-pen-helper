@@ -4,22 +4,27 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
-import socket
 import subprocess
 import sys
 from typing import Any, Dict
 
-SOCK_PATH = "/run/pen-helper/control.sock"
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _candidate in (_HERE, os.path.join(_HERE, "src"), "/usr/local/libexec/pen-helper"):
+    if os.path.isfile(os.path.join(_candidate, "pen_helper_client.py")):
+        if _candidate not in sys.path:
+            sys.path.insert(0, _candidate)
+        break
+
+from pen_helper_client import query_daemon_json  # noqa: E402
+from pen_helper_config import CONTROL_SOCKET, HANDWRITING_PAD_BIN  # noqa: E402
+
+SOCK_PATH = CONTROL_SOCKET
 
 
 def send_cmd(cmd: str) -> Dict[str, Any]:
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-        s.settimeout(1.0)
-        s.connect(SOCK_PATH)
-        s.sendall((cmd.strip() + "\n").encode("utf-8"))
-        data = s.recv(512).decode("utf-8", "replace").strip()
-    return json.loads(data) if data else {}
+    return query_daemon_json(cmd, timeout=1.0, recv_bytes=512, sock_path=SOCK_PATH)
 
 
 def notify(title: str, body: str) -> None:
@@ -63,7 +68,7 @@ def run_gui() -> int:
 
             btn_pad = Gtk.Button(label="Open Handwriting Pad (Type with Pen in Chrome)")
             btn_pad.add_css_class("suggested-action")
-            btn_pad.connect("clicked", lambda *_: subprocess.Popen(["/usr/local/bin/pen-handwriting-pad"]))
+            btn_pad.connect("clicked", lambda *_: subprocess.Popen([HANDWRITING_PAD_BIN]))
             box.append(btn_pad)
 
             btn_auto = Gtk.Button(label="Auto\nScroll in apps, write in Rnote/drawing apps")
@@ -100,9 +105,7 @@ def run_gui() -> int:
             eff = st.get("effective", "browse").capitalize()
             app = st.get("focused_app", "")
             extra = f" ({app})" if app else ""
-            self.status_lbl.set_markup(
-                f"<big><b>Current Pen Mode: {eff}</b></big>\nSetting: {ov}{extra}"
-            )
+            self.status_lbl.set_markup(f"<big><b>Current Pen Mode: {eff}</b></big>\nSetting: {ov}{extra}")
 
     app = PenModeApp()
     return app.run([])
